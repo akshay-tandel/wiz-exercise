@@ -11,3 +11,9 @@ output "db_password" {
   value     = random_password.db.result
   sensitive = true
 }
+output "gke_cluster" {
+  value = google_container_cluster.gke.name
+}
+output "registry" {
+  value = "${var.region}-docker.pkg.dev/${var.project_id}/apps"
+}
