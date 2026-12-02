@@ -12,6 +12,9 @@ resource "google_container_cluster" "gke" {
   remove_default_node_pool = true
   initial_node_count       = 1
   deletion_protection      = false
+  binary_authorization {
+    evaluation_mode = "PROJECT_SINGLETON_POLICY_ENFORCE"
+  }
 
   ip_allocation_policy {
     cluster_secondary_range_name  = "pods"
