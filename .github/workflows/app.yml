@@ -25,12 +25,13 @@ jobs:
       - name: Build image
         run: docker build -t $IMAGE:${{ github.sha }} app/
       - name: Scan image (Trivy)
-        uses: aquasecurity/trivy-action@v0.33.1
-        with:
-          image-ref: '${{ env.IMAGE }}:${{ github.sha }}'
-          severity: CRITICAL,HIGH
-          exit-code: '0'   # lab: report only; production would fail the build
-          format: table
+        continue-on-error: true   # lab: report only; production would fail the build on findings
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin v0.58.1
+          trivy image --severity CRITICAL,HIGH --exit-code 0 --format table \
+            --db-repository public.ecr.aws/aquasecurity/trivy-db:2 \
+            --java-db-repository public.ecr.aws/aquasecurity/trivy-java-db:1 \
+            $IMAGE:${{ github.sha }}
       - name: Push image
         run: docker push $IMAGE:${{ github.sha }}
       - uses: google-github-actions/get-gke-credentials@v2
