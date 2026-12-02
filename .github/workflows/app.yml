@@ -1,0 +1,44 @@
+name: app
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', 'k8s/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+  id-token: write
+env:
+  IMAGE: us-central1-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/apps/tasky
+jobs:
+  build-scan-deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: '${{ vars.WIF_PROVIDER }}'
+          service_account: '${{ vars.WIF_SA }}'
+      - uses: google-github-actions/setup-gcloud@v2
+        with:
+          install_components: gke-gcloud-auth-plugin
+      - run: gcloud auth configure-docker us-central1-docker.pkg.dev --quiet
+      - name: Build image
+        run: docker build -t $IMAGE:${{ github.sha }} app/
+      - name: Scan image (Trivy)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: '${{ env.IMAGE }}:${{ github.sha }}'
+          severity: CRITICAL,HIGH
+          exit-code: '0'   # lab: report only; production would fail the build
+          format: table
+      - name: Push image
+        run: docker push $IMAGE:${{ github.sha }}
+      - uses: google-github-actions/get-gke-credentials@v2
+        with:
+          cluster_name: wiz-gke
+          location: us-central1-a
+      - name: Deploy
+        run: |
+          kubectl apply -f k8s/namespace.yaml -f k8s/rbac.yaml -f k8s/service.yaml -f k8s/ingress.yaml
+          kubectl -n tasky set image deploy/tasky tasky=$IMAGE:${{ github.sha }}
+          kubectl -n tasky rollout status deploy/tasky --timeout=180s
